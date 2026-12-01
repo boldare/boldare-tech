@@ -45,4 +45,4 @@ OpenAI confirmed that Astra is the first of its models to hit the company's inte
 
 Read the full announcement: [openai.com/index/gpt-6-astra](https://openai.com/index/gpt-6-astra/)
 
-Curious what agentic capabilities like these could mean for your own product? Check out our [Agentic AI Implementation](URL_TO_FILL) service to see how we help teams put this kind of AI to work.
+Curious what agentic capabilities like these could mean for your own product? Check out our [Agentic AI Implementation](https://www.boldare.com/services/agentic-ai-implementation/) service to see how we help teams put this kind of AI to work.
