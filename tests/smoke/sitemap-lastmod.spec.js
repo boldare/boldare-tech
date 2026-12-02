@@ -161,15 +161,15 @@ test.describe("createLastmodResolver", () => {
   });
 
   test("/ is dated by its page file or the newest post, whichever is newer", () => {
-    expect(
-      resolve({ path: "/", component: abs("src/pages/index.js"), pageContext: {} })
-    ).toBe(iso("2026-09-21"));
+    expect(resolve({ path: "/", component: abs("src/pages/index.js"), pageContext: {} })).toBe(
+      iso("2026-09-21")
+    );
   });
 
   test("/tags/ is dated by its page file or the newest tagged entry", () => {
-    expect(
-      resolve({ path: "/tags/", component: abs("src/pages/tags.js"), pageContext: {} })
-    ).toBe(iso("2026-09-21"));
+    expect(resolve({ path: "/tags/", component: abs("src/pages/tags.js"), pageContext: {} })).toBe(
+      iso("2026-09-21")
+    );
   });
 
   test("/search/ is dated by its page file and its own component folder only", () => {
@@ -221,6 +221,62 @@ test.describe("reportMissingLastmod", () => {
   });
 });
 
+test.describe("gatsby-plugin-sitemap internals changing", () => {
+  // Loads gatsby-config.js with a stand-in for the plugin's non-public
+  // internals module, then runs resolvePages.
+  const resolveWith = internalsExports => {
+    const configPath = path.resolve(__dirname, "../../gatsby-config.js");
+    const internalsPath = require.resolve("gatsby-plugin-sitemap/internals", {
+      paths: [path.dirname(configPath)]
+    });
+    const saved = require.cache[internalsPath];
+    const warnings = [];
+    const warn = console.warn;
+
+    require.cache[internalsPath] = {
+      id: internalsPath,
+      filename: internalsPath,
+      loaded: true,
+      exports: internalsExports
+    };
+    delete require.cache[configPath];
+    console.warn = message => warnings.push(message);
+
+    try {
+      const plugin = require(configPath).plugins.find(
+        p => p && p.resolve === "gatsby-plugin-sitemap"
+      );
+      const pages = plugin.options.resolvePages({
+        allSitePage: { nodes: [{ path: "/x/", component: "", pageContext: {} }] },
+        allMarkdownRemark: { nodes: [] }
+      });
+      return { pages, warnings };
+    } finally {
+      console.warn = warn;
+      if (saved) require.cache[internalsPath] = saved;
+      else delete require.cache[internalsPath];
+      delete require.cache[configPath];
+    }
+  };
+
+  test("missing exports skip the count instead of failing the build", () => {
+    const { pages, warnings } = resolveWith({});
+    expect(pages.map(p => p.path)).toEqual(["/x/"]);
+    expect(warnings.join("\n")).toContain("missing-lastmod count skipped");
+  });
+
+  test("a pageFilter that throws skips the count instead of failing the build", () => {
+    const { pages, warnings } = resolveWith({
+      defaultFilterPages: () => false,
+      pageFilter: () => {
+        throw new Error("new signature");
+      }
+    });
+    expect(pages.map(p => p.path)).toEqual(["/x/"]);
+    expect(warnings.join("\n")).toContain("missing-lastmod count skipped");
+  });
+});
+
 test.describe("gatsby-plugin-sitemap options", () => {
   const plugin = require("../../gatsby-config.js").plugins.find(
     p => p && p.resolve === "gatsby-plugin-sitemap"
@@ -231,9 +287,12 @@ test.describe("gatsby-plugin-sitemap options", () => {
   });
 
   test("serialize keeps the plugin's default url, changefreq and priority", () => {
-    expect(plugin.options.serialize({ path: "/a/", lastmod: "2020-01-01T00:00:00.000Z" })).toEqual(
-      { url: "/a/", changefreq: "daily", priority: 0.7, lastmod: "2020-01-01T00:00:00.000Z" }
-    );
+    expect(plugin.options.serialize({ path: "/a/", lastmod: "2020-01-01T00:00:00.000Z" })).toEqual({
+      url: "/a/",
+      changefreq: "daily",
+      priority: 0.7,
+      lastmod: "2020-01-01T00:00:00.000Z"
+    });
     expect(plugin.options.serialize({ path: "/a/" })).toEqual({
       url: "/a/",
       changefreq: "daily",

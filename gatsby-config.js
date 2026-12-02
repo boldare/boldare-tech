@@ -7,11 +7,24 @@ const {
   createLastmodResolver,
   reportMissingLastmod,
 } = require("./src/utils/sitemap-lastmod");
-// The plugin's own exclude logic (its defaults such as /404 and the offline
-// shell, plus ours), so the lastmod count covers exactly the URLs it writes.
-const { defaultFilterPages, pageFilter } = require("gatsby-plugin-sitemap/internals");
-
 const SITEMAP_EXCLUDES = ["/contact"];
+
+// The plugin's own exclude logic (its defaults such as /404 and the offline
+// shell, plus ours), so the missing-lastmod count covers exactly the URLs it
+// writes. `internals` is not a public API: when bumping gatsby-plugin-sitemap,
+// check that it still exports pageFilter/defaultFilterPages with the same
+// signature. If it doesn't, the build goes on and only the count is skipped.
+let filterSitemapPages = null;
+try {
+  const { defaultFilterPages, pageFilter } = require("gatsby-plugin-sitemap/internals");
+  if (typeof pageFilter === "function" && typeof defaultFilterPages === "function") {
+    filterSitemapPages = (pages) =>
+      pageFilter({ allPages: pages, filterPages: defaultFilterPages, excludes: SITEMAP_EXCLUDES })
+        .filteredPages;
+  }
+} catch (error) {
+  filterSitemapPages = null;
+}
 
 module.exports = {
   pathPrefix: config.pathPrefix,
@@ -309,14 +322,21 @@ module.exports = {
           }));
 
           // Logs "N of M URLs have no lastmod" on every build; loud on a
-          // production deploy, but never fails it.
-          reportMissingLastmod(
-            pageFilter({
-              allPages: pages,
-              filterPages: defaultFilterPages,
-              excludes: SITEMAP_EXCLUDES,
-            }).filteredPages
-          );
+          // production deploy, but never fails it. Skipped (with a note) if
+          // the plugin's internals changed -- see filterSitemapPages above.
+          let sitemapPages = null;
+          try {
+            sitemapPages = filterSitemapPages && filterSitemapPages(pages);
+          } catch (error) {
+            sitemapPages = null;
+          }
+          if (Array.isArray(sitemapPages)) {
+            reportMissingLastmod(sitemapPages);
+          } else {
+            console.warn(
+              "[sitemap] gatsby-plugin-sitemap/internals changed - missing-lastmod count skipped"
+            );
+          }
 
           return pages;
         },
