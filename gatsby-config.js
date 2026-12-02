@@ -3,6 +3,7 @@ const _ = require("lodash");
 const chunk = require("chunk-text");
 const config = require("./content/meta/config");
 const { resolveAssetUrl } = require("./src/utils/urls");
+const { createLastmodResolver } = require("./src/utils/sitemap-lastmod");
 
 module.exports = {
   pathPrefix: config.pathPrefix,
@@ -257,6 +258,51 @@ module.exports = {
       resolve: `gatsby-plugin-sitemap`,
       options: {
         excludes: ["/contact"],
+        // Real <lastmod> per URL from git history (PS-14); see
+        // src/utils/sitemap-lastmod.js. URLs, changefreq and priority are the
+        // plugin defaults, unchanged.
+        query: `
+          {
+            site {
+              siteMetadata {
+                siteUrl
+              }
+            }
+            allSitePage {
+              nodes {
+                path
+                component
+                pageContext
+              }
+            }
+            allMarkdownRemark {
+              nodes {
+                fileAbsolutePath
+                fields {
+                  slug
+                  kebabCaseTags
+                }
+                frontmatter {
+                  tags
+                }
+              }
+            }
+          }
+        `,
+        resolvePages: ({ allSitePage, allMarkdownRemark }) => {
+          const resolveLastmod = createLastmodResolver({
+            rootDir: __dirname,
+            markdown: allMarkdownRemark.nodes,
+          });
+
+          return allSitePage.nodes.map((page) => ({ ...page, lastmod: resolveLastmod(page) }));
+        },
+        serialize: ({ path, lastmod }) => ({
+          url: path,
+          changefreq: "daily",
+          priority: 0.7,
+          ...(lastmod ? { lastmod } : {}),
+        }),
       },
     },
     {
