@@ -138,7 +138,9 @@ test.describe("build output", () => {
     // Dates come from git (src/utils/sitemap-lastmod.js), so this needs a full
     // clone -- CI checks out with fetch-depth: 0, as Netlify clones.
     const sitemap = fs.readFileSync(path.join(PUBLIC, "sitemap-0.xml"), "utf8");
-    const entries = sitemap.match(/<url>.*?<\/url>/g) || [];
+    // [\s\S] so a pretty-printed sitemap (one tag per line) still matches.
+    const entries = sitemap.match(/<url>[\s\S]*?<\/url>/g) || [];
+    expect(entries.length, "no <url> entries matched in sitemap-0.xml").toBeGreaterThan(0);
     const now = Date.now();
     const problems = entries
       .map(entry => {

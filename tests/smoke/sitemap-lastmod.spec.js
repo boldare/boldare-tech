@@ -9,7 +9,8 @@ const {
   createGitIndex,
   createLastmodResolver,
   latestUnder,
-  parseGitLog
+  parseGitLog,
+  reportMissingLastmod
 } = require("../../src/utils/sitemap-lastmod");
 
 const ROOT = path.resolve("/repo");
@@ -82,12 +83,31 @@ test.describe("createGitIndex", () => {
     expect(calls).toEqual(["rev-parse"]);
   });
 
-  test("a git failure gives no dates", () => {
+  test("a git failure gives no dates and reports git's stderr", () => {
     const run = () => {
-      throw new Error("not a git repository");
+      const error = new Error("Command failed: git rev-parse");
+      error.stderr = "fatal: not a git repository\n";
+      throw error;
     };
+    const warnings = [];
+    const warn = console.warn;
+    console.warn = message => warnings.push(message);
 
-    expect(createGitIndex({ cwd: ROOT, run }).size).toBe(0);
+    try {
+      expect(createGitIndex({ cwd: ROOT, run }).size).toBe(0);
+    } finally {
+      console.warn = warn;
+    }
+    expect(warnings.join("\n")).toContain("fatal: not a git repository");
+  });
+
+  test("the real git call has a timeout and captures stderr", () => {
+    const source = require("node:fs").readFileSync(
+      require.resolve("../../src/utils/sitemap-lastmod"),
+      "utf8"
+    );
+    expect(source).toMatch(/timeout:\s*\d/);
+    expect(source).toMatch(/stdio:\s*\["ignore",\s*"pipe",\s*"pipe"\]/);
   });
 
   test("reads first-parent history without rename detection", () => {
@@ -163,6 +183,41 @@ test.describe("createLastmodResolver", () => {
     expect(
       createLastmodResolver({ rootDir: ROOT, markdown, index: new Map() })(post("/old-post/"))
     ).toBeUndefined();
+  });
+});
+
+test.describe("reportMissingLastmod", () => {
+  const capture = context => {
+    const out = { log: [], warn: [] };
+    const count = reportMissingLastmod(
+      [{ path: "/a/", lastmod: "2020-01-01T00:00:00.000Z" }, { path: "/b/" }, { path: "/c/" }],
+      { context, log: m => out.log.push(m), warn: m => out.warn.push(m) }
+    );
+    return { count, ...out };
+  };
+
+  test("logs the count on every build, even when nothing is missing", () => {
+    const log = [];
+    const count = reportMissingLastmod([{ path: "/a/", lastmod: "x" }], {
+      log: m => log.push(m),
+      warn: () => {}
+    });
+    expect(count).toBe(0);
+    expect(log).toEqual(["[sitemap] 0 of 1 URLs have no lastmod"]);
+  });
+
+  test("warns with the count outside production", () => {
+    const { count, warn } = capture("deploy-preview");
+    expect(count).toBe(2);
+    expect(warn).toEqual(["[sitemap] 2 of 3 URLs have no lastmod"]);
+  });
+
+  test("is loud on a production deploy, listing the URLs, and does not throw", () => {
+    const { count, warn } = capture("production");
+    expect(count).toBe(2);
+    expect(warn[0]).toContain("WARNING [sitemap] 2 of 3 URLs have no lastmod");
+    expect(warn[0]).toContain("/b/");
+    expect(warn[0]).toContain("/c/");
   });
 });
 

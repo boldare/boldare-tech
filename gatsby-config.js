@@ -3,7 +3,15 @@ const _ = require("lodash");
 const chunk = require("chunk-text");
 const config = require("./content/meta/config");
 const { resolveAssetUrl } = require("./src/utils/urls");
-const { createLastmodResolver } = require("./src/utils/sitemap-lastmod");
+const {
+  createLastmodResolver,
+  reportMissingLastmod,
+} = require("./src/utils/sitemap-lastmod");
+// The plugin's own exclude logic (its defaults such as /404 and the offline
+// shell, plus ours), so the lastmod count covers exactly the URLs it writes.
+const { defaultFilterPages, pageFilter } = require("gatsby-plugin-sitemap/internals");
+
+const SITEMAP_EXCLUDES = ["/contact"];
 
 module.exports = {
   pathPrefix: config.pathPrefix,
@@ -257,7 +265,7 @@ module.exports = {
     {
       resolve: `gatsby-plugin-sitemap`,
       options: {
-        excludes: ["/contact"],
+        excludes: SITEMAP_EXCLUDES,
         // Real <lastmod> per URL from git history (PS-14); see
         // src/utils/sitemap-lastmod.js. URLs, changefreq and priority are the
         // plugin defaults, unchanged.
@@ -295,7 +303,22 @@ module.exports = {
             markdown: allMarkdownRemark.nodes,
           });
 
-          return allSitePage.nodes.map((page) => ({ ...page, lastmod: resolveLastmod(page) }));
+          const pages = allSitePage.nodes.map((page) => ({
+            ...page,
+            lastmod: resolveLastmod(page),
+          }));
+
+          // Logs "N of M URLs have no lastmod" on every build; loud on a
+          // production deploy, but never fails it.
+          reportMissingLastmod(
+            pageFilter({
+              allPages: pages,
+              filterPages: defaultFilterPages,
+              excludes: SITEMAP_EXCLUDES,
+            }).filteredPages
+          );
+
+          return pages;
         },
         serialize: ({ path, lastmod }) => ({
           url: path,

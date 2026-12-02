@@ -75,8 +75,22 @@ const git = (args, cwd) =>
     cwd,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "ignore"]
+    // One log over the whole repo takes well under a second; a hung git
+    // (credential prompt, lazy blob fetch) must not stall the build.
+    timeout: 60 * 1000,
+    // stderr is captured, not shown, so a failure can be reported with it.
+    stdio: ["ignore", "pipe", "pipe"]
   });
+
+// execFileSync's message is "Command failed: <cmd>\n<stderr>"; keep the first
+// line and git's stderr once, on one line, so it reads well in the build log.
+const gitErrorDetail = error => {
+  const stderr = String(error.stderr || "")
+    .trim()
+    .replace(/\s*\n\s*/g, " | ");
+  const head = String(error.message || error).split("\n")[0];
+  return stderr ? `${head}: ${stderr}` : head;
+};
 
 /**
  * Reads the last-change time of every file under `paths` with one git call.
@@ -110,10 +124,52 @@ const createGitIndex = ({ cwd, paths = ["content", "src"], run = git }) => {
     return parseGitLog(output);
   } catch (error) {
     console.warn(
-      `[sitemap] git history unavailable - sitemap URLs get no <lastmod> (${error.message})`
+      `[sitemap] git history unavailable - sitemap URLs get no <lastmod> (${gitErrorDetail(error)})`
     );
     return new Map();
   }
+};
+
+/**
+ * Logs how many sitemap URLs have no lastmod, on every build. On a Netlify
+ * production deploy (CONTEXT=production) a non-zero count is a loud warning.
+ * It never fails the build: a broken deploy is worse than missing dates.
+ * Returns the number of URLs without a lastmod.
+ */
+const reportMissingLastmod = (
+  pages,
+  { context = process.env.CONTEXT, warn = console.warn, log = console.log } = {}
+) => {
+  const missing = pages.filter(page => !page.lastmod);
+  const summary = `[sitemap] ${missing.length} of ${pages.length} URLs have no lastmod`;
+
+  if (!missing.length) {
+    log(summary);
+  } else if (context === "production") {
+    const sample = missing
+      .slice(0, 10)
+      .map(page => `  ${page.path}`)
+      .join("\n");
+    warn(
+      [
+        "",
+        "=".repeat(72),
+        `WARNING ${summary} on a production deploy.`,
+        "Search engines will see these URLs without a date (PS-14). Usually the",
+        "clone is shallow or git failed - see the [sitemap] lines above.",
+        sample,
+        missing.length > 10 ? `  ... and ${missing.length - 10} more` : null,
+        "=".repeat(72),
+        ""
+      ]
+        .filter(line => line !== null)
+        .join("\n")
+    );
+  } else {
+    warn(summary);
+  }
+
+  return missing.length;
 };
 
 const latest = times => {
@@ -193,5 +249,6 @@ module.exports = {
   createGitIndex,
   createLastmodResolver,
   latestUnder,
-  parseGitLog
+  parseGitLog,
+  reportMissingLastmod
 };
