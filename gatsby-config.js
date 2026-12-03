@@ -3,6 +3,28 @@ const _ = require("lodash");
 const chunk = require("chunk-text");
 const config = require("./content/meta/config");
 const { resolveAssetUrl } = require("./src/utils/urls");
+const {
+  createLastmodResolver,
+  reportMissingLastmod,
+} = require("./src/utils/sitemap-lastmod");
+const SITEMAP_EXCLUDES = ["/contact"];
+
+// The plugin's own exclude logic (its defaults such as /404 and the offline
+// shell, plus ours), so the missing-lastmod count covers exactly the URLs it
+// writes. `internals` is not a public API: when bumping gatsby-plugin-sitemap,
+// check that it still exports pageFilter/defaultFilterPages with the same
+// signature. If it doesn't, the build goes on and only the count is skipped.
+let filterSitemapPages = null;
+try {
+  const { defaultFilterPages, pageFilter } = require("gatsby-plugin-sitemap/internals");
+  if (typeof pageFilter === "function" && typeof defaultFilterPages === "function") {
+    filterSitemapPages = (pages) =>
+      pageFilter({ allPages: pages, filterPages: defaultFilterPages, excludes: SITEMAP_EXCLUDES })
+        .filteredPages;
+  }
+} catch (error) {
+  filterSitemapPages = null;
+}
 
 module.exports = {
   pathPrefix: config.pathPrefix,
@@ -256,7 +278,74 @@ module.exports = {
     {
       resolve: `gatsby-plugin-sitemap`,
       options: {
-        excludes: ["/contact"],
+        excludes: SITEMAP_EXCLUDES,
+        // Real <lastmod> per URL from git history (PS-14); see
+        // src/utils/sitemap-lastmod.js. URLs, changefreq and priority are the
+        // plugin defaults, unchanged.
+        query: `
+          {
+            site {
+              siteMetadata {
+                siteUrl
+              }
+            }
+            allSitePage {
+              nodes {
+                path
+                component
+                pageContext
+              }
+            }
+            allMarkdownRemark {
+              nodes {
+                fileAbsolutePath
+                fields {
+                  slug
+                  kebabCaseTags
+                }
+                frontmatter {
+                  tags
+                }
+              }
+            }
+          }
+        `,
+        resolvePages: ({ allSitePage, allMarkdownRemark }) => {
+          const resolveLastmod = createLastmodResolver({
+            rootDir: __dirname,
+            markdown: allMarkdownRemark.nodes,
+          });
+
+          const pages = allSitePage.nodes.map((page) => ({
+            ...page,
+            lastmod: resolveLastmod(page),
+          }));
+
+          // Logs "N of M URLs have no lastmod" on every build; loud on a
+          // production deploy, but never fails it. Skipped (with a note) if
+          // the plugin's internals changed -- see filterSitemapPages above.
+          let sitemapPages = null;
+          try {
+            sitemapPages = filterSitemapPages && filterSitemapPages(pages);
+          } catch (error) {
+            sitemapPages = null;
+          }
+          if (Array.isArray(sitemapPages)) {
+            reportMissingLastmod(sitemapPages);
+          } else {
+            console.warn(
+              "[sitemap] gatsby-plugin-sitemap/internals changed - missing-lastmod count skipped"
+            );
+          }
+
+          return pages;
+        },
+        serialize: ({ path, lastmod }) => ({
+          url: path,
+          changefreq: "daily",
+          priority: 0.7,
+          ...(lastmod ? { lastmod } : {}),
+        }),
       },
     },
     {

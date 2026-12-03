@@ -133,6 +133,29 @@ test.describe("build output", () => {
     // Production listed 148 before the upgrade (tests/BASELINE.md).
     expect(urls, `sitemap lists ${urls} URLs; production listed 148`).toBeGreaterThan(140);
   });
+
+  test("every sitemap URL has a real lastmod (PS-14)", () => {
+    // Dates come from git (src/utils/sitemap-lastmod.js), so this needs a full
+    // clone -- CI checks out with fetch-depth: 0, as Netlify clones.
+    const sitemap = fs.readFileSync(path.join(PUBLIC, "sitemap-0.xml"), "utf8");
+    // [\s\S] so a pretty-printed sitemap (one tag per line) still matches.
+    const entries = sitemap.match(/<url>[\s\S]*?<\/url>/g) || [];
+    expect(entries.length, "no <url> entries matched in sitemap-0.xml").toBeGreaterThan(0);
+    const now = Date.now();
+    const problems = entries
+      .map(entry => {
+        const loc = entry.match(/<loc>([^<]+)<\/loc>/)?.[1];
+        const lastmod = entry.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+        if (!lastmod) return `${loc} has no lastmod`;
+        const time = Date.parse(lastmod);
+        if (Number.isNaN(time)) return `${loc} has an invalid lastmod ${lastmod}`;
+        if (time > now) return `${loc} has a lastmod in the future ${lastmod}`;
+        return null;
+      })
+      .filter(Boolean);
+
+    expect(problems.join("\n"), `${problems.length} sitemap URL(s) lack a valid lastmod`).toBe("");
+  });
 });
 
 test.describe("every page", () => {

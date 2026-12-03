@@ -25,6 +25,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history, as Netlify clones: sitemap <lastmod> dates come from
+          # git log, and a shallow clone leaves every URL without one (PS-14).
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
