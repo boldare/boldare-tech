@@ -45,7 +45,9 @@ const mapDispatchToProps = {
 
 export default connect(mapStateToProps, mapDispatchToProps)(Index);
 
-export const Head = ({ data }) => <Seo facebook={data.site.siteMetadata.facebook} />;
+export const Head = ({ data }) => (
+  <Seo type="collection" facebook={data.site.siteMetadata.facebook} />
+);
 
 export const pageQuery = graphql`
   query IndexQuery {

@@ -62,6 +62,7 @@ export default TagsPage;
 // For now JS workarounds are used.
 export const Head = ({ data }) => (
   <Seo
+    type="collection"
     data={{ title: "Most popular tags", slug: "/tags/" }}
     facebook={data.site.siteMetadata.facebook}
   />

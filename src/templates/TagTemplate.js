@@ -80,6 +80,7 @@ export default injectSheet(styles)(TagTemplate);
 
 export const Head = ({ data, pageContext }) => (
   <Seo
+    type="collection"
     data={{
       title: `Posts with tag ${pageContext.tag}`,
       slug: `/tags/${pageContext.kebabCaseTag}/`
