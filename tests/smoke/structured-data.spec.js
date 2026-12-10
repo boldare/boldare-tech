@@ -63,12 +63,31 @@ test.describe("buildPageGraph", () => {
     });
   });
 
+  test("dates a post's last change, never before it was published", () => {
+    const post = dateModified =>
+      nodes(
+        buildPageGraph({
+          ...base,
+          url: `${siteUrl}/a-post/`,
+          type: "post",
+          title: "A post",
+          datePublished: "2026-09-21",
+          dateModified
+        })
+      ).Article;
+
+    expect(post("2026-10-02T08:15:00.000Z").dateModified).toBe("2026-10-02T08:15:00.000Z");
+    // Committed ahead of a scheduled publication date.
+    expect(post("2026-09-18T12:00:00.000Z").dateModified).toBe("2026-09-21");
+  });
+
   test("leaves out fields a page does not have", () => {
     const { Article } = nodes(
       buildPageGraph({ ...base, url: `${siteUrl}/a-post/`, type: "post", title: "A post" })
     );
 
     expect(Article).not.toHaveProperty("datePublished");
+    expect(Article).not.toHaveProperty("dateModified");
     expect(Article).not.toHaveProperty("description");
     expect(Article.author).toEqual({ "@id": ORGANIZATION_ID });
   });

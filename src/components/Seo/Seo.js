@@ -16,6 +16,7 @@ const Seo = props => {
   const providedSlug = ((data || {}).fields || data || {}).slug;
   const providedAuthor = ((data || {}).frontmatter || {}).postAuthor;
   const providedDate = ((data || {}).fields || {}).date;
+  const providedDateModified = (data || {}).dateModified;
 
   const siteUrl = config.siteUrl + config.pathPrefix;
   const title = providedTitle ? `${providedTitle} - ${config.shortSiteTitle}` : config.siteTitle;
@@ -35,6 +36,7 @@ const Seo = props => {
     image: imageSrc,
     author: providedAuthor,
     datePublished: providedDate,
+    dateModified: providedDateModified,
     language: config.siteLanguage
   });
   const twitterAccount = config.authorTwitterAccount ? `@${config.authorTwitterAccount}` : "";

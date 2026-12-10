@@ -90,6 +90,7 @@ export const Head = ({ data }) => (
 export const postQuery = graphql`
   query ($slug: String!) {
     post: markdownRemark(fields: { slug: { eq: $slug } }) {
+      dateModified
       fields {
         slug
         date

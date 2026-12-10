@@ -53,6 +53,8 @@ const withoutEmpty = node =>
  * @param {string} [options.image] - absolute URL
  * @param {string} [options.author] - name of a post's author
  * @param {string} [options.datePublished] - YYYY-MM-DD of a post
+ * @param {string} [options.dateModified] - ISO time a post last changed; never
+ *   earlier than datePublished
  * @param {string} [options.language]
  * @returns {Object} JSON-LD with a @graph of Organization, WebSite and the page
  */
@@ -66,6 +68,7 @@ function buildPageGraph({
   image,
   author,
   datePublished,
+  dateModified,
   language = "en"
 }) {
   const websiteId = `${siteUrl}/#website`;
@@ -78,6 +81,12 @@ function buildPageGraph({
     publisher: { "@id": ORGANIZATION_ID },
     inLanguage: language
   };
+
+  // A post scheduled ahead is committed before its publication date.
+  const modified =
+    dateModified && datePublished && new Date(dateModified) < new Date(datePublished)
+      ? datePublished
+      : dateModified;
 
   const page =
     type === "post"
@@ -93,6 +102,7 @@ function buildPageGraph({
           publisher: { "@id": ORGANIZATION_ID },
           isPartOf: { "@id": websiteId },
           datePublished,
+          dateModified: modified,
           inLanguage: language
         }
       : {
