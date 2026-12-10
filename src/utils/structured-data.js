@@ -22,6 +22,8 @@ const organization = {
   name: "Boldare",
   url: ORGANIZATION_URL,
   logo: `${ORGANIZATION_URL}img/logo-menu.svg`,
+  // Same list, in the same order, as organizationSameAs in nyc-spa: marketing
+  // approves it, so add a profile there first, then copy it here.
   sameAs: [
     "https://www.linkedin.com/company/boldarecom/",
     "https://clutch.co/profile/boldare",
@@ -29,8 +31,7 @@ const organization = {
     "https://productbuildersainative.substack.com/",
     "https://www.instagram.com/boldarecom",
     "https://www.behance.net/boldarecom",
-    "https://x.com/boldarecom",
-    "https://github.com/boldare"
+    "https://x.com/boldarecom"
   ]
 };
 
