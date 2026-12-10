@@ -84,12 +84,13 @@ export default connect(mapStateToProps, mapDispatchToProps)(PostTemplate);
 
 // TODO - whenever possible, filter tag groups by slug here: https://github.com/gatsbyjs/gatsby/issues/5046
 export const Head = ({ data }) => (
-  <Seo data={data.post} facebook={data.site.siteMetadata.facebook} />
+  <Seo data={data.post} type="post" facebook={data.site.siteMetadata.facebook} />
 );
 
 export const postQuery = graphql`
   query ($slug: String!) {
     post: markdownRemark(fields: { slug: { eq: $slug } }) {
+      dateModified
       fields {
         slug
         date

@@ -1,6 +1,37 @@
 const path = require("path");
 const _ = require("lodash");
 const { createFilePath } = require(`gatsby-source-filesystem`);
+const { createGitIndex } = require("./src/utils/sitemap-lastmod");
+
+// When a post last changed, for its JSON-LD dateModified (PS-362, like PS-134
+// in nyc-spa): when its .md file last landed on master, read from git like the
+// sitemap's <lastmod>. Null when git cannot answer (shallow clone), never the
+// build date.
+let postGitIndex;
+const postLastChange = fileAbsolutePath => {
+  if (!fileAbsolutePath) {
+    return null;
+  }
+  if (!postGitIndex) {
+    postGitIndex = createGitIndex({ cwd: __dirname, paths: ["content/posts"] });
+  }
+  const time = postGitIndex.get(
+    path.relative(__dirname, fileAbsolutePath).split(path.sep).join("/")
+  );
+
+  return time ? new Date(time).toISOString() : null;
+};
+
+exports.createResolvers = ({ createResolvers }) => {
+  createResolvers({
+    MarkdownRemark: {
+      dateModified: {
+        type: "Date",
+        resolve: source => postLastChange(source.fileAbsolutePath)
+      }
+    }
+  });
+};
 
 exports.onCreateNode = ({ node, getNode, actions }) => {
   const { createNodeField } = actions;
